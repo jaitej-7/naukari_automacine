@@ -88,7 +88,9 @@ async function readConfig() {
       customFields: JSON.parse(c.customFields || '{}')
     },
     jobs: {
-      searches: JSON.parse(c.searches || '[]'),
+      searches: (JSON.parse(c.searches || '[]').length > 0) 
+        ? JSON.parse(c.searches || '[]')
+        : (JSON.parse(c.includeKeywords || '[]').length > 0 ? [{ keywords: JSON.parse(c.includeKeywords || '[]').join(' '), location: 'India' }] : []),
       maxResultsPerSearch: c.maxResultsPerSearch,
       includeKeywords: JSON.parse(c.includeKeywords || '[]'),
       excludeKeywords: JSON.parse(c.excludeKeywords || '[]'),
