@@ -563,6 +563,13 @@ async function main() {
     browser = await chromium.launch(launchOptions);
     let parsedCookies = JSON.parse(process.env.NAUKRI_COOKIES);
     if (Array.isArray(parsedCookies)) {
+      const sameSiteMap = {
+        'no_restriction': 'None',
+        'unspecified': 'None',
+        'lax': 'Lax',
+        'strict': 'Strict',
+        'none': 'None'
+      };
       parsedCookies = parsedCookies.map(c => ({
         name: c.name,
         value: c.value,
@@ -571,7 +578,7 @@ async function main() {
         expires: c.expirationDate || c.expires || -1,
         httpOnly: c.httpOnly,
         secure: c.secure,
-        sameSite: ['no_restriction', 'unspecified'].includes(c.sameSite) ? 'None' : (c.sameSite || 'Lax')
+        sameSite: sameSiteMap[String(c.sameSite).toLowerCase()] || 'Lax'
       }));
     }
     let storageState = Array.isArray(parsedCookies) ? { cookies: parsedCookies } : parsedCookies;
