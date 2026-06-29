@@ -500,17 +500,6 @@ async function main() {
   await loadLocalEnv();
 
   const config = await readConfig();
-
-  // Inject database discord config into environment for legacy functions
-  if (config.discord?.webhookUrl) {
-    process.env.DISCORD_WEBHOOK_URL = config.discord.webhookUrl;
-  }
-  if (config.discord?.botToken) {
-    process.env.DISCORD_BOT_TOKEN = config.discord.botToken;
-  }
-  if (config.discord?.qaChannelId) {
-    process.env.DISCORD_OWNER_ID = config.discord.qaChannelId;
-  }
   if (process.argv.includes('--validate')) {
     const resumePath = path.resolve(config.resume?.path || '');
     const resumeExists = await fs.access(resumePath).then(() => true).catch(() => false);
@@ -574,13 +563,6 @@ async function main() {
     browser = await chromium.launch(launchOptions);
     let parsedCookies = JSON.parse(process.env.NAUKRI_COOKIES);
     if (Array.isArray(parsedCookies)) {
-      const sameSiteMap = {
-        'no_restriction': 'None',
-        'unspecified': 'None',
-        'lax': 'Lax',
-        'strict': 'Strict',
-        'none': 'None'
-      };
       parsedCookies = parsedCookies.map(c => ({
         name: c.name,
         value: c.value,
@@ -589,7 +571,7 @@ async function main() {
         expires: c.expirationDate || c.expires || -1,
         httpOnly: c.httpOnly,
         secure: c.secure,
-        sameSite: sameSiteMap[String(c.sameSite).toLowerCase()] || 'Lax'
+        sameSite: ['no_restriction', 'unspecified'].includes(c.sameSite) ? 'None' : (c.sameSite || 'Lax')
       }));
     }
     let storageState = Array.isArray(parsedCookies) ? { cookies: parsedCookies } : parsedCookies;
