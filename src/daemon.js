@@ -176,6 +176,12 @@ async function executeRun(runId, headless, type = 'SWEEP') {
     logger.log(`Bot run initiated on local runner. Type: ${type}`);
 
     const args = [type === 'REFRESH' ? 'src/refresh-profile.js' : 'src/naukri-automation.js'];
+    
+    // Always force headless mode if running on Hugging Face Spaces (no display server)
+    if (process.env.SPACE_ID) {
+      headless = true;
+    }
+
     if (headless) {
       args.push('--headless');
     } else {
