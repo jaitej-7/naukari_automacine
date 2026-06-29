@@ -500,6 +500,17 @@ async function main() {
   await loadLocalEnv();
 
   const config = await readConfig();
+
+  // Inject database discord config into environment for legacy functions
+  if (config.discord?.webhookUrl) {
+    process.env.DISCORD_WEBHOOK_URL = config.discord.webhookUrl;
+  }
+  if (config.discord?.botToken) {
+    process.env.DISCORD_BOT_TOKEN = config.discord.botToken;
+  }
+  if (config.discord?.qaChannelId) {
+    process.env.DISCORD_OWNER_ID = config.discord.qaChannelId;
+  }
   if (process.argv.includes('--validate')) {
     const resumePath = path.resolve(config.resume?.path || '');
     const resumeExists = await fs.access(resumePath).then(() => true).catch(() => false);
