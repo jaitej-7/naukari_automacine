@@ -539,7 +539,7 @@ async function main() {
   }
 
   const launchOptions = {
-    headless: false, // Force headful engine to bypass Akamai
+    headless: headless,
     slowMo: config.browser?.slowMoMs ?? 0,
     viewport: { width: 1366, height: 900 },
     args: [
@@ -551,7 +551,6 @@ async function main() {
 
   // Override user-agent in headless mode to strip "HeadlessChrome" and mimic standard desktop browser
   if (headless) {
-    launchOptions.args.push('--headless=new');
     launchOptions.userAgent = defaultUserAgent;
   }
 
