@@ -561,7 +561,20 @@ async function main() {
   if (process.env.NAUKRI_COOKIES) {
     console.log('[HF] Using injected cookies from Hugging Face secret');
     browser = await chromium.launch(launchOptions);
-    const storageState = JSON.parse(process.env.NAUKRI_COOKIES);
+    let parsedCookies = JSON.parse(process.env.NAUKRI_COOKIES);
+    if (Array.isArray(parsedCookies)) {
+      parsedCookies = parsedCookies.map(c => ({
+        name: c.name,
+        value: c.value,
+        domain: c.domain,
+        path: c.path,
+        expires: c.expirationDate || c.expires || -1,
+        httpOnly: c.httpOnly,
+        secure: c.secure,
+        sameSite: ['no_restriction', 'unspecified'].includes(c.sameSite) ? 'None' : (c.sameSite || 'Lax')
+      }));
+    }
+    let storageState = Array.isArray(parsedCookies) ? { cookies: parsedCookies } : parsedCookies;
     context = await browser.newContext({ storageState });
     page = await context.newPage();
   } else {
