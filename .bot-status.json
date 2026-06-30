@@ -1,6 +1,6 @@
 {
-  "running": false,
-  "lastRun": "2026-06-29T15:30:55.791Z",
-  "pid": null,
-  "log": "Done. Relevant jobs found: 98\nReport: D:\\hunter.1\\reports\\jobs-latest.csv"
+  "running": true,
+  "lastRun": "2026-06-30T05:00:05.432Z",
+  "pid": 23184,
+  "log": "Bot started..."
 }

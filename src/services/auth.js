@@ -111,11 +111,11 @@ export async function lightProfileRefresh(page, config, log) {
       const textarea = page.locator('textarea[id="resumeHeadlineTxt"]');
       if (await textarea.count() > 0) {
         let currentText = await textarea.inputValue();
-        // Microscopic edit: toggle a trailing space
-        if (currentText.endsWith(' ')) {
+        // Powerful edit: toggle a trailing dot (bypasses Naukri's backend trim filter)
+        if (currentText.endsWith('.')) {
           currentText = currentText.slice(0, -1);
         } else {
-          currentText += ' ';
+          currentText += '.';
         }
         await textarea.fill(currentText);
         await page.waitForTimeout(1000);
