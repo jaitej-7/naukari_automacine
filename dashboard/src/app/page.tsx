@@ -64,6 +64,7 @@ export default function Dashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [scoreFilter, setScoreFilter] = useState("ALL");
+  const [freshnessFilter, setFreshnessFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState("NEWEST");
   const [botEnabled, setBotEnabled] = useState(false);
 
@@ -229,10 +230,11 @@ export default function Dashboard() {
     setSearchQuery("");
     setStatusFilter("ALL");
     setScoreFilter("ALL");
+    setFreshnessFilter("ALL");
     setSortBy("NEWEST");
   };
 
-  const hasActiveFilters = searchQuery !== "" || statusFilter !== "ALL" || scoreFilter !== "ALL" || sortBy !== "NEWEST";
+  const hasActiveFilters = searchQuery !== "" || statusFilter !== "ALL" || scoreFilter !== "ALL" || freshnessFilter !== "ALL" || sortBy !== "NEWEST";
 
   const downloadJobsExcel = () => {
     const rows = filteredAndSortedJobs.map((job, idx) => ({
@@ -422,6 +424,14 @@ export default function Dashboard() {
         if (scoreFilter === 'STRONG' && score < 80) return false;
         if (scoreFilter === 'MEDIUM' && (score < 50 || score >= 80)) return false;
         if (scoreFilter === 'LOW' && score >= 50) return false;
+      }
+
+      // 5. Freshness Filter
+      if (freshnessFilter !== 'ALL') {
+        const ageHours = parseAgeHours(job.posted);
+        if (freshnessFilter === '24H' && ageHours > 24) return false;
+        if (freshnessFilter === '7D' && ageHours > 24 * 7) return false;
+        if (freshnessFilter === '14D' && ageHours > 24 * 14) return false;
       }
 
       return true;
@@ -772,6 +782,18 @@ export default function Dashboard() {
                 <option value="STRONG" className="bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200">Strong Match (&gt;=80%)</option>
                 <option value="MEDIUM" className="bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200">Medium Match (50%-79%)</option>
                 <option value="LOW" className="bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200">Low Match (&lt;50%)</option>
+              </select>
+
+              {/* Freshness Selector */}
+              <select
+                value={freshnessFilter}
+                onChange={(e) => setFreshnessFilter(e.target.value)}
+                className="h-10 px-3 rounded-xl border border-border/50 bg-zinc-100 dark:bg-zinc-900 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary/60 cursor-pointer"
+              >
+                <option value="ALL" className="bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200">Any Time</option>
+                <option value="24H" className="bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200">Past 24 Hours</option>
+                <option value="7D" className="bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200">Past 7 Days</option>
+                <option value="14D" className="bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200">Past 14 Days</option>
               </select>
 
               {/* Sorting Options */}

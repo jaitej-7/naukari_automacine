@@ -9,6 +9,9 @@ export async function tailorResume(jobDetails, baseProfile, outputPath) {
     return false;
   }
   
+  // Prevent @google/genai from using an invalid GOOGLE_API_KEY from the system environment
+  delete process.env.GOOGLE_API_KEY;
+  
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   
   const prompt = `

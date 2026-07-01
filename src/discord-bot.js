@@ -144,6 +144,10 @@ export function startDiscordBot(botToken) {
     }
   });
 
+  client.on('error', (err) => {
+    console.error('[Discord Bot] Client error:', err.message);
+  });
+
   client.login(botToken).catch((err) => {
     console.error('[Discord Bot] Failed to log in to Discord gateway:', err.message);
   });

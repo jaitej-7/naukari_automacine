@@ -404,7 +404,7 @@ async function notifyWebhook(payload) {
   }
 }
 
-async function notifyDiscordSummary(jobs, appliedCount, strongMatches, actions, warnings, trackerTotal) {
+async function notifyDiscordSummary(jobs, appliedCount, manualCount, timeoutCount, strongMatches, actions, warnings, trackerTotal) {
   const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
   if (!webhookUrl) return;
 
@@ -441,6 +441,8 @@ async function notifyDiscordSummary(jobs, appliedCount, strongMatches, actions, 
         { name: '🔍 New Jobs Found', value: String(jobs.length), inline: true },
         { name: '✅ Applied', value: String(appliedCount), inline: true },
         { name: '⭐ Strong Matches', value: String(strongMatches.length), inline: true },
+        { name: '✍️ Manual Apply', value: String(manualCount), inline: true },
+        { name: '❓ Q&A Timeout', value: String(timeoutCount), inline: true },
         { name: '📊 Total Tracked', value: String(trackerTotal), inline: true },
         { name: '⚠️ Warnings', value: String(warnings.length), inline: true },
         { name: '\u200b', value: '\u200b', inline: true },
@@ -540,6 +542,7 @@ async function main() {
 
   const launchOptions = {
     headless: headless,
+    channel: 'chrome', // Use system Chrome for better stealth and bypassing Cloudflare
     slowMo: config.browser?.slowMoMs ?? 0,
     viewport: { width: 1366, height: 900 },
     args: [
@@ -637,6 +640,8 @@ async function main() {
 
 
     let appliedCount = 0;
+    let manualCount = 0;
+    let timeoutCount = 0;
     if (config.applications?.directApply) {
       console.log('Starting Auto-Apply process for all new jobs...');
       const minScore = config.jobs?.minRelevanceScore ?? 1;
@@ -658,10 +663,12 @@ async function main() {
           row.appliedAt = new Date().toISOString();
         } else if (result === 'external') {
           row.status = 'Manual Apply Needed';
+          manualCount++;
           // Run AI Resume Optimizer
           await optimizeResumeForJob(row);
         } else if (result === 'timeout') {
           row.status = 'Manual Review (Q&A Timeout)';
+          timeoutCount++;
         } else if (result === 'expired') {
           row.status = 'Expired';
         }
@@ -693,7 +700,7 @@ async function main() {
     await writeReports(jobs, log);
 
     // Send rich Discord embed summary
-    await notifyDiscordSummary(jobs, appliedCount, strongMatches, log.actions, log.warnings, trackerRows.length);
+    await notifyDiscordSummary(jobs, appliedCount, manualCount, timeoutCount, strongMatches, log.actions, log.warnings, trackerRows.length);
 
     console.log(`Done. Relevant jobs found: ${jobs.length}`);
     console.log(`Report: ${path.join(reportsDir, 'jobs-latest.csv')}`);
