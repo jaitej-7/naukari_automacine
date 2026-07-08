@@ -195,6 +195,21 @@ export default function Dashboard() {
     } catch {}
   };
 
+  const triggerManualRefresh = async () => {
+    if (botStatus.running) return;
+    
+    setBotStatus(s => ({ ...s, running: true }));
+    setShowLogsPanel(true);
+    setTerminalScrollLocked(true);
+    try {
+      await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "REFRESH", headless: !showBrowser })
+      });
+    } catch {}
+  };
+
   const toggleHeadless = async () => {
     const newValue = !showBrowser;
     setShowBrowser(newValue);
@@ -522,6 +537,25 @@ export default function Dashboard() {
                   <span>Start Continuous Sweep</span>
                 </>
               )}
+            </span>
+          </motion.button>
+          
+          {/* Trigger Profile Bump Button */}
+          <motion.button
+            whileHover={{ scale: 1.03, y: -1 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={triggerManualRefresh}
+            disabled={botStatus.running}
+            className={`relative group inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-xs font-bold transition-all shadow-md overflow-hidden ${
+              botStatus.running
+                ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed opacity-50'
+                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer'
+            }`}
+            title="Manually trigger a Profile Bump to push your resume to the top of recruiter searches"
+          >
+            <span className="flex items-center gap-2">
+              <Zap className="h-3.5 w-3.5" />
+              <span>Manual Profile Bump</span>
             </span>
           </motion.button>
         </div>

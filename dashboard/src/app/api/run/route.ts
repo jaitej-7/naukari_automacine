@@ -54,10 +54,14 @@ export async function POST(request: Request) {
     }
 
     let headless = true;
+    let type = 'SWEEP';
     try {
       const body = await request.json();
       if (body && typeof body.headless === 'boolean') {
         headless = body.headless;
+      }
+      if (body && typeof body.type === 'string') {
+        type = body.type;
       }
     } catch {
       // Default to headless
@@ -67,6 +71,7 @@ export async function POST(request: Request) {
     const newRun = await prisma.botRun.create({
       data: {
         status: 'queued',
+        type: type,
         headless: headless,
         logs: JSON.stringify(['Queued from dashboard. Waiting for cloud runner daemon...'])
       }
