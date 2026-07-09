@@ -22,10 +22,13 @@ export async function autoApply(context, jobRow, log, config) {
     }
     return 'internship';
   }
-  const jobUrl = jobRow.url;
-  const page = await context.newPage();
   try {
-    console.log(`[AutoApply] Navigating to: ${jobUrl}`);
+    const jobUrl = jobRow.url;
+    if (!jobUrl) throw new Error('Job URL is empty');
+    
+    const page = await context.newPage();
+    try {
+      console.log(`[AutoApply] Navigating to: ${jobUrl}`);
     await page.goto(jobUrl, { waitUntil: 'domcontentloaded' });
     // Give React time to hydrate the page fully
     await page.waitForLoadState('networkidle', { timeout: 15000 }).catch((err) => console.error('Caught error:', err.message));
@@ -54,21 +57,29 @@ export async function autoApply(context, jobRow, log, config) {
       return 'expired';
     }
 
-    // If only external Apply, flag for manual action
+    // If only external Apply, click it to capture the real company portal link
     if (!hasInternalApply && hasExternalApply) {
-      // Record manual apply needed job
-      const manualPath = path.join(process.cwd(), 'reports/manual-apply.json');
-      const entry = { capturedAt: new Date().toISOString(), title: jobRow.title, company: jobRow.company, url: jobRow.url };
+      console.log('[AutoApply] Clicking External Apply to capture portal link...');
       try {
-        const existing = fs.existsSync(manualPath) ? JSON.parse(fs.readFileSync(manualPath, 'utf8')) : [];
-        existing.push(entry);
-        fs.writeFileSync(manualPath, JSON.stringify(existing, null, 2));
-        log.actions.push(`Recorded manual apply job ${jobRow.url}`);
-      } catch (e) {
-        log.warnings.push(`Failed to record manual apply job ${jobRow.url}: ${e.message}`);
+        const externalBtn = page.locator('button, a, div[class*="apply"]').filter({ hasText: /company site/i }).first();
+        
+        // Wait for the new tab to open after clicking
+        const [newPage] = await Promise.all([
+          context.waitForEvent('page', { timeout: 10000 }),
+          externalBtn.scrollIntoViewIfNeeded().catch(() => {}).then(() => externalBtn.evaluate(node => node.click()))
+        ]);
+        
+        await newPage.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => {});
+        const realPortalUrl = newPage.url();
+        console.log(`[AutoApply] Captured external portal: ${realPortalUrl}`);
+        await newPage.close();
+        
+        // Return object with external url
+        return { status: 'external', portalUrl: realPortalUrl };
+      } catch (err) {
+        log.warnings.push(`Could not capture external portal link for ${jobUrl}: ${err.message}`);
+        return { status: 'external', portalUrl: jobUrl }; // Fallback to naukri URL
       }
-      log.warnings.push(`MANUAL APPLY NEEDED: ${jobUrl} — only external Apply button found`);
-      return 'external';
     }
 
     // --- Click the Internal Apply button using Playwright locator (fires real mouse events for React) ---
@@ -78,8 +89,8 @@ export async function autoApply(context, jobRow, log, config) {
       log.warnings.push(`Could not click Apply on ${jobUrl}`);
       return false;
     }
-    await applyLocator.scrollIntoViewIfNeeded();
-    await applyLocator.click({ force: true });
+    await applyLocator.scrollIntoViewIfNeeded().catch(() => {});
+    await applyLocator.evaluate(node => node.click());
 
     console.log(`[AutoApply] Clicked Apply, waiting for response...`);
     await sleep(4000);
@@ -135,11 +146,18 @@ export async function autoApply(context, jobRow, log, config) {
 
     log.warnings.push(`Applied to ${jobUrl} but could not confirm success — marking for manual review`);
     return false;
-  } catch (error) {
-    log.warnings.push(`Error during autoApply for ${jobUrl}: ${error.message}`);
-    console.error(`[AutoApply] Error:`, error.message);
+    } catch (error) {
+      log.warnings.push(`Error during page interaction for ${jobUrl}: ${error.message}`);
+      console.error(`[AutoApply] Error:`, error.message);
+      await sleep(2000); // Fallback delay to prevent rapid failing loops
+      return false;
+    } finally {
+      await page.close().catch(() => {});
+    }
+  } catch (criticalError) {
+    console.error(`[AutoApply] CRITICAL ERROR for ${jobRow.serialNumber}:`, criticalError.message);
+    log.warnings.push(`Critical autoApply failure for ${jobRow.url}: ${criticalError.message}`);
+    await sleep(2000); // Fallback delay
     return false;
-  } finally {
-    await page.close();
   }
 }

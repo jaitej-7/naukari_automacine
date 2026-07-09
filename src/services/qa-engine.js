@@ -14,16 +14,38 @@ export async function handleQuestionnaire(page, config, log, jobRow) {
     'input[type="text"]:visible, input[type="number"]:visible, textarea:visible, select:visible'
   ).all();
 
-  // Find radio button groups (each group = one question)
   const radioGroups = await page.evaluate(() => {
     const inputs = Array.from(document.querySelectorAll('input[type="radio"]:not([disabled])'));
     const groups = {};
     for (const input of inputs) {
       const name = input.name || input.getAttribute('data-name') || 'unnamed';
-      if (!groups[name]) groups[name] = [];
+      if (!groups[name]) groups[name] = { name, options: [], questionText: '' };
       const label = input.closest('label') || document.querySelector(`label[for="${input.id}"]`);
       const optionText = label ? label.innerText.trim() : input.value;
-      groups[name].push({ name, value: input.value, label: optionText });
+      groups[name].options.push({ name, value: input.value, label: optionText, element: input });
+    }
+    
+    for (const key in groups) {
+      const group = groups[key];
+      if (group.options.length > 0) {
+        let ancestor = group.options[0].element.parentElement;
+        let qText = '';
+        for(let i=0; i<4; i++) {
+           if (!ancestor || ancestor === document.body) break;
+           const text = ancestor.innerText.trim();
+           let stripped = text;
+           for (const opt of group.options) {
+             stripped = stripped.replace(opt.label, '').trim();
+           }
+           if (stripped.length > 5 && !stripped.toLowerCase().includes('select')) {
+             qText = stripped.replace(/\\n/g, ' ').replace(/\\s+/g, ' ').trim();
+             break;
+           }
+           ancestor = ancestor.parentElement;
+        }
+        group.questionText = qText || group.name;
+        group.options.forEach(o => delete o.element);
+      }
     }
     return Object.values(groups);
   });
@@ -111,8 +133,8 @@ export async function handleQuestionnaire(page, config, log, jobRow) {
   // --- Handle radio button groups ---
   for (const group of radioGroups) {
     if (!allAnswered) break;
-    const questionText = group[0]?.label || group[0]?.name || 'Unknown question';
-    const options = group.map(o => o.label);
+    const questionText = group.questionText || group.name || 'Unknown question';
+    const options = group.options.map(o => o.label);
     console.log(`[Q&A Engine] Radio question: "${questionText}" Options: [${options.join(', ')}]`);
 
     let answered = false;
@@ -146,10 +168,10 @@ export async function handleQuestionnaire(page, config, log, jobRow) {
 
     if (answered) {
       // Click the matching radio button
-      const matchingOption = group.find(o =>
+      const matchingOption = group.options.find(o =>
         o.label.toLowerCase().includes(answerText.toLowerCase()) ||
         o.value.toLowerCase().includes(answerText.toLowerCase())
-      ) || group[0]; // fallback to first option
+      ) || group.options[0]; // fallback to first option
       
       await page.evaluate((opt) => {
         const radio = document.querySelector(`input[type="radio"][value="${opt.value}"][name="${opt.name}"]`);
@@ -169,7 +191,7 @@ export async function handleQuestionnaire(page, config, log, jobRow) {
   // All answered! Try to submit.
   const submitBtn = page.locator('button').filter({ hasText: /^Submit$|^Save$|^Apply$|^Save & Apply$/i }).first();
   if (await submitBtn.count() > 0) {
-    await submitBtn.click();
+    await submitBtn.evaluate(node => node.click());
     await sleep(4000);
     log.actions.push(`Successfully auto-applied (via Q&A engine) to ${jobUrl}`);
     return true;

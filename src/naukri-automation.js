@@ -661,8 +661,9 @@ async function main() {
           row.status = 'Applied';
           row.appliedBy = 'Manual';
           row.appliedAt = new Date().toISOString();
-        } else if (result === 'external') {
+        } else if (result && result.status === 'external') {
           row.status = 'Manual Apply Needed';
+          row.url = result.portalUrl || row.url; // Overwrite with the real external portal URL
           manualCount++;
           // Run AI Resume Optimizer
           await optimizeResumeForJob(row);
@@ -674,14 +675,15 @@ async function main() {
         }
 
         const success = result === true;
-        if (success || result === 'already_applied' || result === 'external' || result === 'timeout' || result === 'expired') {
+        if (success || result === 'already_applied' || (result && result.status === 'external') || result === 'timeout' || result === 'expired') {
           try {
             await prisma.job.update({
               where: { id: row.id },
               data: {
                 status: row.status,
                 appliedBy: row.appliedBy || '',
-                appliedAt: row.appliedAt || ''
+                appliedAt: row.appliedAt || null,
+                url: row.url
               }
             });
           } catch (updateErr) {

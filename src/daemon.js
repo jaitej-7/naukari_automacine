@@ -273,7 +273,7 @@ async function checkScheduler() {
         data: {
           status: 'queued',
           type: 'SWEEP',
-          headless: true // Automated runs are ALWAYS headless (stealth)
+          headless: false // Let user watch the execution as requested
         }
       });
     }
@@ -320,7 +320,7 @@ async function checkProfileRefreshScheduler() {
         data: {
           status: 'queued',
           type: 'REFRESH',
-          headless: true // Automated runs are ALWAYS headless (stealth)
+          headless: false // Let user watch the execution as requested
         }
       });
     }
