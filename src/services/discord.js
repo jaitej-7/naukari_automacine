@@ -114,3 +114,52 @@ export async function sendDiscordQuestion(botToken, channelId, interactionId, jo
     return null;
   }
 }
+
+/**
+ * Sends a job link with Applied and Reject buttons using the Discord Bot REST API.
+ * @param {string} botToken Discord Bot Token
+ * @param {string} channelId Discord Channel ID
+ * @param {object} job The job object containing id, title, company, url
+ * @returns {Promise<boolean>} True if successful
+ */
+export async function sendDiscordJobLink(botToken, channelId, job) {
+  if (!botToken || !channelId || !job.url || !job.id) return false;
+  
+  const url = `https://discord.com/api/v10/channels/${channelId}/messages`;
+  
+  const components = [{
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 3, // SUCCESS
+        label: "✅ Applied",
+        custom_id: `job_btn:applied:${job.id}`
+      },
+      {
+        type: 2,
+        style: 4, // DANGER
+        label: "❌ Not Interested",
+        custom_id: `job_btn:reject:${job.id}`
+      }
+    ]
+  }];
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bot ${botToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        content: `**${job.title}** at ${job.company}\n<${job.url}>`,
+        components: components
+      })
+    });
+    return res.ok;
+  } catch (err) {
+    console.error('[Discord Service] Failed to send job link:', err.message);
+    return false;
+  }
+}

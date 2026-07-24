@@ -100,7 +100,7 @@ export async function lightProfileRefresh(page, config, log) {
   await page.waitForTimeout(3000);
 
   try {
-    const editHeadlineBtn = page.locator('span:has-text("Resume headline")').locator('..').locator('.edit').first();
+    const editHeadlineBtn = page.locator('span', { hasText: /Resume headline/i }).locator('..').locator('.edit').first();
     const foundBtn = await editHeadlineBtn.count().catch(() => 0);
     
     if (foundBtn > 0) {
@@ -132,6 +132,92 @@ export async function lightProfileRefresh(page, config, log) {
     log.warnings.push(`Profile auto-bump failed: ${err.message}`);
   }
 
+  // Also bump the Profile Summary to give the Naukri algorithm a stronger keyword jolt
+  try {
+    const editSummaryBtn = page.locator('span', { hasText: /Profile summary/i }).locator('..').locator('.edit').first();
+    const foundBtn = await editSummaryBtn.count().catch(() => 0);
+    
+    if (foundBtn > 0) {
+      log.actions.push('Found Profile Summary edit button. Attempting auto-bump...');
+      await editSummaryBtn.click();
+      await page.waitForTimeout(2000);
+      
+      const textarea = page.locator('textarea:visible').first();
+      if (await textarea.count() > 0) {
+        let currentText = await textarea.inputValue();
+        
+        // If user set a specific summary in config, use that as the base, else use what's already there
+        let baseText = config.profile?.profileSummary ? config.profile.profileSummary : currentText;
+        
+        if (baseText.endsWith('.')) {
+          baseText = baseText.slice(0, -1);
+        } else {
+          baseText += '.';
+        }
+        
+        await textarea.fill(baseText);
+        await page.waitForTimeout(1000);
+        
+        const saveBtn = page.getByRole('button', { name: 'Save' });
+        await saveBtn.click();
+        await page.waitForTimeout(2000);
+        log.actions.push('Profile auto-bumped successfully (Profile Summary updated).');
+      }
+    }
+  } catch (err) {
+    log.warnings.push(`Profile Summary auto-bump failed: ${err.message}`);
+  }
+
+  // Scrape Profile Analytics & Reach Metrics
+  try {
+    const analytics = await scrapeProfileAnalytics(page);
+    if (analytics) {
+      log.actions.push(`Scraped Profile Reach: ${analytics.searchAppearances} Search Appearances, ${analytics.profileViews} Profile Views`);
+    }
+  } catch (err) {
+    console.error('Failed to scrape profile analytics:', err.message);
+  }
+
   await page.mouse.wheel(0, 600);
   await page.waitForTimeout(1500);
+}
+
+export async function scrapeProfileAnalytics(page) {
+  try {
+    let searchAppearances = 0;
+    let profileViews = 0;
+    let recruiterActions = 0;
+
+    // Check search appearances count on page
+    const searchAppEl = page.locator('.search-appearances, [data-section="search-appearances"], span:has-text("Search appearances")').first();
+    if (await searchAppEl.count() > 0) {
+      const parentText = await searchAppEl.locator('..').innerText().catch(() => '');
+      const match = parentText.match(/(\d+)/);
+      if (match) searchAppearances = parseInt(match[1], 10);
+    }
+
+    // Check profile views count
+    const viewsEl = page.locator('.profile-views, [data-section="profile-views"], span:has-text("Recruiter actions")').first();
+    if (await viewsEl.count() > 0) {
+      const parentText = await viewsEl.locator('..').innerText().catch(() => '');
+      const match = parentText.match(/(\d+)/);
+      if (match) profileViews = parseInt(match[1], 10);
+    }
+
+    // Record analytics to database if Prisma has the model
+    if (prisma.profileAnalytics) {
+      const record = await prisma.profileAnalytics.create({
+        data: {
+          searchAppearances,
+          profileViews,
+          recruiterActions
+        }
+      });
+      return record;
+    }
+    return { searchAppearances, profileViews, recruiterActions };
+  } catch (err) {
+    console.error('[Analytics] Error capturing reach metrics:', err.message);
+    return null;
+  }
 }

@@ -38,9 +38,12 @@ export async function autoApply(context, jobRow, log, config) {
     const { hasInternalApply, hasExternalApply, alreadyApplied } = await page.evaluate(() => {
       const allBtns = Array.from(document.querySelectorAll('button, a, div[class*="apply"]'));
       
-      const alreadyApplied = allBtns.some(el => /^applied$/i.test((el.textContent || '').trim()));
-      const hasInternalApply = allBtns.some(el => /^apply now$|^apply$|^easy apply$/i.test((el.textContent || '').trim()));
-      const hasExternalApply = allBtns.some(el => /company site/i.test((el.textContent || '').trim()));
+      const alreadyApplied = allBtns.some(el => /applied/i.test((el.innerText || el.textContent || '').trim()));
+      const hasInternalApply = allBtns.some(el => {
+        const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
+        return txt === 'apply' || txt === 'apply now' || txt === 'easy apply';
+      });
+      const hasExternalApply = allBtns.some(el => /company site/i.test((el.innerText || el.textContent || '').trim()));
       
       return { hasInternalApply, hasExternalApply, alreadyApplied };
     });
@@ -95,47 +98,30 @@ export async function autoApply(context, jobRow, log, config) {
     console.log(`[AutoApply] Clicked Apply, waiting for response...`);
     await sleep(4000);
 
-    // --- Broad success detection ---
-    const successPatterns = [
-      /successfully applied/i,
-      /application submitted/i,
-      /thank you for applying/i,
-      /you.?ve applied/i,
-      /applied successfully/i,
-      /your application has been/i,
-      /application received/i
-    ];
-    for (const pattern of successPatterns) {
-      try {
-        const match = await page.getByText(pattern).first();
-        if (await match.isVisible({ timeout: 3000 }).catch(() => false)) {
-          console.log(`[AutoApply] Success confirmed via text pattern: ${pattern}`);
-          log.actions.push(`Successfully auto-applied to ${jobUrl}`);
-    // Record applied job
-    const appliedPath = path.join(process.cwd(), 'reports/applied-jobs.csv');
-    const line = `"${new Date().toISOString()}","${jobRow.title}","${jobRow.company}","${jobRow.url}"\n`;
-    try {
-      if (!fs.existsSync(appliedPath)) {
-        fs.writeFileSync(appliedPath, 'appliedAt,title,company,url\n');
-      }
-      fs.appendFileSync(appliedPath, line);
-      log.actions.push(`Recorded applied job ${jobRow.url}`);
-    } catch (e) {
-      log.warnings.push(`Failed to record applied job ${jobRow.url}: ${e.message}`);
-    }
-          return true;
-        }
-      } catch (err) { console.error('Caught error:', err.message); }
-    }
+    // We removed the broad `getByText` success detection here because it was causing massive false positives
+    // when employers included phrases like "successfully applied methodologies" in the job description itself.
+    // Instead, we now strictly rely on the Apply button changing its text to "Applied" after clicking.
 
     // --- Check if the button text changed to "Applied" after clicking ---
     const nowApplied = await page.evaluate(() => {
       const allBtns = Array.from(document.querySelectorAll('button, a[role="button"], div[class*="apply"]'));
-      return allBtns.some(el => /^applied$/i.test((el.textContent || '').trim()));
+      return allBtns.some(el => /applied/i.test((el.innerText || el.textContent || '').trim()));
     });
     if (nowApplied) {
       console.log(`[AutoApply] Button changed to "Applied" — success confirmed.`);
       log.actions.push(`Successfully auto-applied to ${jobUrl}`);
+      // Record applied job
+      const appliedPath = path.join(process.cwd(), 'reports/applied-jobs.csv');
+      const line = `"${new Date().toISOString()}","${jobRow.title}","${jobRow.company}","${jobRow.url}"\n`;
+      try {
+        if (!fs.existsSync(appliedPath)) {
+          fs.writeFileSync(appliedPath, 'appliedAt,title,company,url\n');
+        }
+        fs.appendFileSync(appliedPath, line);
+        log.actions.push(`Recorded applied job ${jobRow.url}`);
+      } catch (e) {
+        log.warnings.push(`Failed to record applied job ${jobRow.url}: ${e.message}`);
+      }
       return true;
     }
 

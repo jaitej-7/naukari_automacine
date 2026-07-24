@@ -1,5 +1,7 @@
 import { Client, GatewayIntentBits, Partials } from 'discord.js';
 import { prisma } from './utils/db.js';
+import { spawn } from 'child_process';
+import { chatWithBot } from './services/gemini.js';
 
 /**
  * Initializes and starts the Discord bot listener.
@@ -35,7 +37,40 @@ export function startDiscordBot(botToken) {
     }
 
     const customId = interaction.customId;
+    
+    if (customId.startsWith('job_btn:')) {
+      await interaction.deferUpdate().catch(() => {});
+      const parts = customId.split(':');
+      if (parts.length < 3) return;
+      const action = parts[1]; // 'applied' or 'reject'
+      const jobId = parts[2];
+      
+      try {
+        const job = await prisma.job.findUnique({ where: { id: jobId } });
+        if (!job) return interaction.editReply({ content: '❌ Job not found in database.', components: [] });
+        
+        let newStatus = action === 'applied' ? 'Applied' : 'Not Interested';
+        let appliedBy = action === 'applied' ? 'Manual' : '';
+        let appliedAt = action === 'applied' ? new Date().toISOString() : null;
+        
+        await prisma.job.update({
+          where: { id: jobId },
+          data: { status: newStatus, appliedBy, appliedAt }
+        });
+
+        await interaction.editReply({
+          content: `✅ Marked as **${newStatus}** by ${interaction.user.username}\n~~<${job.url}>~~`,
+          components: []
+        });
+        console.log(`[Discord Bot] Job ${jobId} marked as ${newStatus} via button.`);
+      } catch (err) {
+        console.error('[Discord Bot] Job action failed:', err.message);
+      }
+      return;
+    }
+
     if (!customId.startsWith('qa_btn:')) return;
+    await interaction.deferUpdate().catch(() => {});
 
     const parts = customId.split(':');
     if (parts.length < 3) return;
@@ -53,9 +88,9 @@ export function startDiscordBot(botToken) {
       }
 
       if (qaRow.status !== 'pending') {
-        return interaction.reply({ 
-          content: `❌ Question was already answered or timed out (Status: ${qaRow.status}).`, 
-          ephemeral: true 
+        return interaction.editReply({ 
+          content: `❌ Question was already answered or timed out (Status: ${qaRow.status}).`,
+          components: []
         });
       }
 
@@ -69,7 +104,7 @@ export function startDiscordBot(botToken) {
       });
 
       // Update Discord message, disable buttons
-      await interaction.update({
+      await interaction.editReply({
         content: `✅ **Answered**: \`${answer}\` (clicked by ${interaction.user.username})`,
         components: [] // removes buttons
       });
@@ -77,7 +112,7 @@ export function startDiscordBot(botToken) {
       console.log(`[Discord Bot] Resolved QA ID ${interactionId} with button answer: "${answer}"`);
     } catch (err) {
       console.error('[Discord Bot] Button interaction failed:', err.message);
-      interaction.reply({ content: `❌ Error saving answer: ${err.message}`, ephemeral: true }).catch(() => {});
+      interaction.editReply({ content: `❌ Error saving answer: ${err.message}`, components: [] }).catch(() => {});
     }
   });
 
@@ -89,7 +124,53 @@ export function startDiscordBot(botToken) {
       return;
     }
 
-    // Check if it's a reply to another message
+    const isDM = !message.guild;
+    const isMentioned = message.mentions.has(client.user);
+
+    // Check if the bot is mentioned or received a DM
+    if (isMentioned || isDM) {
+      await message.channel.sendTyping();
+      const content = message.content.replace(new RegExp(`<@!?${client.user.id}>`, 'g'), '').trim();
+      
+      try {
+        // Fetch DB context
+        const today = new Date().toISOString().split('T')[0];
+        const jobsToday = await prisma.job.count({
+          where: { capturedAt: { startsWith: today } }
+        });
+        const lastRunLog = await prisma.runLog.findFirst({ orderBy: { startedAt: 'desc' } });
+        const recentStrongMatches = await prisma.job.findMany({
+          where: { matchDecision: 'Strong Match' },
+          orderBy: { capturedAt: 'desc' },
+          take: 3,
+          select: { title: true, company: true }
+        });
+        
+        const context = {
+          jobsToday,
+          lastRun: lastRunLog ? lastRunLog.startedAt : 'Never',
+          recentStrongMatches
+        };
+
+        let reply = await chatWithBot(content, context);
+        
+        if (reply.includes('[TRIGGER_SWEEP]')) {
+          reply = reply.replace('[TRIGGER_SWEEP]', '').trim();
+          reply += '\n\n🔄 **Triggering a manual job sweep now...**';
+          
+          // Spawn the automation script
+          const p = spawn('node', ['src/naukri-automation.js'], { detached: true, stdio: 'ignore' });
+          p.unref();
+        }
+
+        return message.reply(reply);
+      } catch (err) {
+        console.error('[Discord Bot] Chat error:', err.message);
+        return message.reply("❌ Error processing chat request.");
+      }
+    }
+
+    // Check if it's a reply to another message (Q&A handler)
     if (!message.reference || !message.reference.messageId) return;
 
     try {

@@ -7,9 +7,13 @@ async function getAiClient() {
   const dbKey = config?.geminiApiKey?.trim();
   const apiKey = dbKey ? dbKey : process.env.GEMINI_API_KEY;
   
-  if (!apiKey) {
-    throw new Error('Gemini API Key is not configured. Please add it via the settings dashboard.');
+  if (!apiKey || apiKey === 'your-gemini-api-key-here') {
+    throw new Error('Gemini API Key is not configured. Please add it via the settings dashboard or .env file.');
   }
+
+  // Delete from env so the SDK is forced to use our provided key instead of a broken global one
+  delete process.env.GOOGLE_API_KEY;
+  
   return new GoogleGenAI({ apiKey });
 }
 
@@ -62,7 +66,7 @@ Return ONLY a JSON object with this exact structure:
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
         response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: 'gemini-2.0-flash',
           contents: prompt,
           config: {
             responseMimeType: 'application/json'
@@ -88,6 +92,62 @@ Return ONLY a JSON object with this exact structure:
   } catch (error) {
     console.error('[Gemini Service] Error answering question:', error.message);
     return { canAnswer: false, reasoning: `AI failure: ${error.message}` };
+  }
+}
+
+/**
+ * Handles conversational queries from Discord.
+ * @param {string} userMessage The user's chat message
+ * @param {object} context Database context containing recent jobs, last run time, etc.
+ * @returns {Promise<string>} The AI's response text
+ */
+export async function chatWithBot(userMessage, context) {
+  try {
+    const ai = await getAiClient();
+    
+    const prompt = `
+You are the Stealth Job Automachine, a helpful AI assistant running in Discord.
+Your primary job is to automate job searching and applying on Naukri.com.
+You must answer the user's queries conversationally, referencing the real-time context provided below.
+
+DATABASE CONTEXT:
+- Last Bot Run: ${context.lastRun || 'Unknown'}
+- Jobs Processed Today: ${context.jobsToday || 0}
+- Recent Strong Matches: ${JSON.stringify(context.recentStrongMatches || [])}
+- Bot Status: ${context.botStatus || 'Idle'}
+
+USER MESSAGE:
+"${userMessage}"
+
+INSTRUCTIONS:
+1. Be helpful, concise, and professional but friendly.
+2. If the user asks about recent jobs or statistics, use the DATABASE CONTEXT to answer.
+3. If the user explicitly asks you to "run", "start scraping", "find jobs", or "do a sweep", reply normally acknowledging the request, and append exactly the string "[TRIGGER_SWEEP]" at the very end of your response.
+4. Keep the response under 1000 characters.
+
+Your response:`;
+
+    const result = await ai.models.generateContent({
+      model: 'gemini-2.0-flash',
+      contents: prompt,
+      config: {
+        temperature: 0.7,
+      }
+    });
+
+    return result.text;
+  } catch (err) {
+    console.error('[Gemini] Chat error:', err.message);
+    
+    // Check if user asked to trigger a sweep
+    const trigger = /run|sweep|scrape|start|find jobs/i.test(userMessage);
+    const triggerText = trigger ? '\n\n🔄 **Triggering a manual job sweep now...** [TRIGGER_SWEEP]' : '';
+
+    if (err.message?.includes('Gemini API Key is not configured')) {
+      return `⚠️ **Gemini AI Key Not Configured**\n\nI can still track your jobs, but my full conversational AI is waiting for a Gemini API Key!\n\n**Current Stats:**\n• Last Run: \`${context.lastRun || 'Never'}\`\n• Jobs Processed Today: \`${context.jobsToday || 0}\`${triggerText}\n\n*To enable full AI chat, add your free key in \`.env\` as \`GEMINI_API_KEY\` or via the web dashboard.*`;
+    }
+
+    return `❌ **AI Chat Error**: ${err.message}\n\n**Current Stats:**\n• Last Run: \`${context.lastRun || 'Never'}\`\n• Jobs Processed Today: \`${context.jobsToday || 0}\`${triggerText}`;
   }
 }
 
@@ -123,7 +183,7 @@ OUTPUT REQUIREMENTS:
 `;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-2.0-flash',
       contents: prompt
     });
 

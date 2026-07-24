@@ -13,6 +13,21 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const profileDir = path.join(rootDir, 'browser-profile');
 
+async function notifyWebhook(payload) {
+  const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
+  if (!webhookUrl) return;
+  try {
+    const body = typeof payload === 'string' ? { content: payload } : payload;
+    await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+  } catch (err) {
+    console.error('Webhook notification failed:', err.message);
+  }
+}
+
 async function readConfig() {
   const c = await prisma.configuration.findUnique({ where: { id: 1 } });
   if (!c) {
@@ -111,6 +126,20 @@ async function main() {
 
     console.log('[Profile Refresh] Executing light profile refresh.');
     await lightProfileRefresh(page, config, log);
+
+    // Notify Discord of what was updated
+    const headlineUpdated = log.actions.some(a => a.includes('Resume Headline updated'));
+    const summaryUpdated = log.actions.some(a => a.includes('Profile Summary updated'));
+    
+    let updateMsg = [];
+    if (headlineUpdated) updateMsg.push('Resume Headline');
+    if (summaryUpdated) updateMsg.push('Profile Summary');
+    
+    if (updateMsg.length > 0) {
+       await notifyWebhook(`🔄 **Profile Auto-Refreshed:** Successfully bumped ${updateMsg.join(' and ')} to keep your profile active.`);
+    } else if (log.warnings.length > 0) {
+       await notifyWebhook(`⚠️ **Profile Refresh Warning:** Could not bump profile. Check logs.`);
+    }
 
     console.log('[Profile Refresh] Done.');
   } finally {

@@ -32,17 +32,28 @@ export async function handleQuestionnaire(page, config, log, jobRow) {
         let qText = '';
         for(let i=0; i<4; i++) {
            if (!ancestor || ancestor === document.body) break;
-           const text = ancestor.innerText.trim();
+           const text = ancestor.innerText ? ancestor.innerText.trim() : '';
            let stripped = text;
            for (const opt of group.options) {
              stripped = stripped.replace(opt.label, '').trim();
            }
            if (stripped.length > 5 && !stripped.toLowerCase().includes('select')) {
-             qText = stripped.replace(/\\n/g, ' ').replace(/\\s+/g, ' ').trim();
+             qText = stripped.replace(/\n/g, ' ').replace(/\s+/g, ' ').trim();
              break;
+           } else if (text.length > 5) {
+             // Fallback: first line is usually the question
+             qText = text.split('\n')[0].trim();
+             if (qText) break;
            }
            ancestor = ancestor.parentElement;
         }
+        
+        // Final fallback to prevent useless "radio-button" text
+        if (!qText || qText === group.name) {
+           const potentialLabel = document.querySelector('.q-text, .question, .bot-ques, .qs');
+           if (potentialLabel) qText = potentialLabel.innerText.trim();
+        }
+        
         group.questionText = qText || group.name;
         group.options.forEach(o => delete o.element);
       }

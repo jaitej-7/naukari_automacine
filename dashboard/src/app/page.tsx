@@ -146,24 +146,7 @@ export default function Dashboard() {
     }
   }, [localLogsBuffer, showLogsPanel, terminalScrollLocked]);
 
-  // Track job count to alert if no new jobs were found
-  useEffect(() => {
-    if (botStatus.running && !wasRunningRef.current) {
-      // Run just started
-      initialJobCountRef.current = jobs.length;
-      wasRunningRef.current = true;
-    } else if (!botStatus.running && wasRunningRef.current) {
-      // Run just finished
-      wasRunningRef.current = false;
-      fetchJobs().then(newJobs => {
-        if (newJobs && initialJobCountRef.current !== null) {
-          if (newJobs.length === initialJobCountRef.current) {
-            alert('Sweep Complete: No new jobs were found in this run.');
-          }
-        }
-      });
-    }
-  }, [botStatus.running, fetchJobs, jobs.length]);
+  // Removed the noisy alert about no new jobs being found
 
   const runBot = async () => {
     if (botStatus.running) return;
@@ -443,7 +426,7 @@ export default function Dashboard() {
 
       // 5. Freshness Filter
       if (freshnessFilter !== 'ALL') {
-        const ageHours = parseAgeHours(job.posted);
+        const ageHours = parsePostedAge(job.posted);
         if (freshnessFilter === '24H' && ageHours > 24) return false;
         if (freshnessFilter === '7D' && ageHours > 24 * 7) return false;
         if (freshnessFilter === '14D' && ageHours > 24 * 14) return false;
@@ -490,74 +473,66 @@ export default function Dashboard() {
       {/* Header Widget */}
       <motion.div variants={itemVariants} className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
-          <h1 className="text-4xl font-heading font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-primary via-indigo-400 to-pink-500">
+          <h1 className="text-4xl font-heading font-semibold tracking-tight text-foreground">
             Automachine Overview
           </h1>
-          <p className="text-muted-foreground mt-1 text-sm font-medium">
+          <p className="text-muted-foreground mt-1 text-sm font-medium tracking-tight">
             Monitor and trigger your automated profile sweeps in real-time.
           </p>
         </div>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
           
           {/* Stealth Mode Toggle */}
-          <div className={`flex items-center justify-between gap-3 border px-4 py-2 rounded-xl backdrop-blur-md transition-colors ${!showBrowser ? 'bg-indigo-500/10 border-indigo-500/30' : 'bg-zinc-100 dark:bg-zinc-950/40 border-border/50 hover:bg-zinc-200 dark:hover:bg-zinc-950/60'}`}>
-            <span className={`text-xs font-bold flex items-center gap-1.5 ${!showBrowser ? 'text-indigo-600 dark:text-indigo-400' : 'text-zinc-700 dark:text-zinc-300'}`}>
-              <EyeOff className={`w-3.5 h-3.5 ${!showBrowser ? 'text-indigo-500 fill-indigo-500' : 'text-muted-foreground'}`} />
+          <div className={`flex items-center justify-between gap-3 px-4 py-2 rounded-full transition-colors ${!showBrowser ? 'bg-primary/10 border border-primary/20' : 'bg-muted border border-border/50 hover:bg-muted/80'}`}>
+            <span className={`text-sm font-medium flex items-center gap-1.5 ${!showBrowser ? 'text-primary' : 'text-foreground'}`}>
+              <EyeOff className={`w-4 h-4 ${!showBrowser ? 'text-primary' : 'text-muted-foreground'}`} />
               {!showBrowser ? 'Stealth Active' : 'Stealth Off'}
             </span>
             <button
               type="button"
               onClick={toggleHeadless}
-              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-all ${!showBrowser ? 'bg-indigo-500' : 'bg-zinc-300 dark:bg-zinc-700'}`}
+              className={`relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-all ${!showBrowser ? 'bg-primary' : 'bg-muted-foreground/30'}`}
             >
-              <span className={`pointer-events-none block h-3.5 w-3.5 rounded-full bg-white shadow ring-0 transition-transform ${!showBrowser ? 'translate-x-4' : 'translate-x-0'}`} />
+              <span className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow-sm ring-0 transition-transform ${!showBrowser ? 'translate-x-4' : 'translate-x-0.5'}`} />
             </button>
           </div>
 
           {/* Trigger Sweep Button */}
-          <motion.button
-            whileHover={{ scale: 1.03, y: -1 }}
-            whileTap={{ scale: 0.97 }}
+          <button
             onClick={toggleContinuousSweep}
-            className={`relative group inline-flex items-center justify-center rounded-xl px-6 py-2.5 text-xs font-bold text-white transition-all shadow-md overflow-hidden cursor-pointer ${
+            className={`apple-pill-primary flex items-center gap-2 ${
               botEnabled 
-                ? 'bg-gradient-to-r from-red-500 to-rose-600 shadow-red-500/20 hover:shadow-red-500/30' 
-                : 'bg-gradient-to-r from-primary to-indigo-600 shadow-primary/20 hover:shadow-primary/30'
+                ? 'bg-red-500 text-white' 
+                : ''
             }`}
           >
-            <span className="relative flex items-center gap-2">
-              {botEnabled ? (
-                <>
-                  <div className="h-3.5 w-3.5 animate-pulse rounded-full bg-white/30 border border-white/50" />
-                  <span>Stop Continuous Sweep</span>
-                </>
-              ) : (
-                <>
-                  <Play className="h-3.5 w-3.5 fill-current" />
-                  <span>Start Continuous Sweep</span>
-                </>
-              )}
-            </span>
-          </motion.button>
+            {botEnabled ? (
+              <>
+                <div className="h-3.5 w-3.5 animate-pulse rounded-full bg-white/30 border border-white/50" />
+                <span>Stop Continuous Sweep</span>
+              </>
+            ) : (
+              <>
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>Start Continuous Sweep</span>
+              </>
+            )}
+          </button>
           
           {/* Trigger Profile Bump Button */}
-          <motion.button
-            whileHover={{ scale: 1.03, y: -1 }}
-            whileTap={{ scale: 0.97 }}
+          <button
             onClick={triggerManualRefresh}
             disabled={botStatus.running}
-            className={`relative group inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-xs font-bold transition-all shadow-md overflow-hidden ${
+            className={`apple-pill-secondary flex items-center gap-2 ${
               botStatus.running
-                ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed opacity-50'
-                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer'
+                ? 'opacity-50 cursor-not-allowed'
+                : 'hover:bg-muted/50 cursor-pointer'
             }`}
             title="Manually trigger a Profile Bump to push your resume to the top of recruiter searches"
           >
-            <span className="flex items-center gap-2">
-              <Zap className="h-3.5 w-3.5" />
-              <span>Manual Profile Bump</span>
-            </span>
-          </motion.button>
+            <Zap className="h-3.5 w-3.5" />
+            <span>Manual Profile Bump</span>
+          </button>
         </div>
       </motion.div>
 
@@ -568,7 +543,7 @@ export default function Dashboard() {
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
-            className={`glass-panel rounded-2xl px-6 py-4 flex flex-col sm:flex-row sm:items-center gap-4 text-xs cursor-pointer border ${botStatus.running ? 'border-primary/30 bg-primary/5 shadow-lg shadow-primary/5' : 'border-border/30 bg-muted/5'}`}
+            className={`apple-utility-card px-6 py-4 flex flex-col sm:flex-row sm:items-center gap-4 text-sm cursor-pointer ${botStatus.running ? 'border-primary bg-primary/5' : 'bg-muted/30'}`}
             onClick={() => setShowLogsPanel(!showLogsPanel)}
           >
             <div className="flex items-center gap-3 flex-1">
@@ -709,27 +684,23 @@ export default function Dashboard() {
       {/* Stats Cards */}
       <motion.div variants={itemVariants} className="grid gap-6 md:grid-cols-3">
         {[
-          { title: "Scouted Opportunities", icon: Briefcase, value: totalJobs, color: "text-indigo-400", glow: "hover:shadow-indigo-500/10", border: "hover:border-indigo-500/30", bg: "bg-indigo-500/10" },
-          { title: "Strong Matches (>=80%)", icon: Zap, value: strongMatches, color: "text-amber-400", glow: "hover:shadow-amber-500/10", border: "hover:border-amber-500/30", bg: "bg-amber-500/10" },
-          { title: "Successfully Applied", icon: CheckCircle2, value: appliedJobs, color: "text-emerald-400", glow: "hover:shadow-emerald-500/10", border: "hover:border-emerald-500/30", bg: "bg-emerald-500/10" }
+          { title: "Scouted Opportunities", icon: Briefcase, value: totalJobs },
+          { title: "Strong Matches (>=80%)", icon: Zap, value: strongMatches },
+          { title: "Successfully Applied", icon: CheckCircle2, value: appliedJobs }
         ].map((stat, i) => (
           <motion.div
             key={i}
-            whileHover={{ y: -3 }}
-            className={`glass-panel rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden group cursor-default border border-glass-border/30 hover:bg-zinc-100/35 dark:hover:bg-zinc-900/35 ${stat.glow} ${stat.border}`}
+            className="apple-utility-card p-6 flex flex-col justify-between"
           >
-            <div className="absolute top-0 right-0 p-4 opacity-[0.03] group-hover:opacity-[0.08] transition-opacity duration-300">
-              <stat.icon className={`h-28 w-28 ${stat.color} translate-x-4 -translate-y-4`} />
-            </div>
-            <div className="flex items-center gap-3 pb-6 relative z-10">
-              <div className={`p-3 rounded-xl ${stat.bg} border border-white/5`}>
-                <stat.icon className={`h-5 w-5 ${stat.color}`} />
+            <div className="flex flex-col gap-1 pb-4">
+              <div className="flex items-center gap-2 text-primary">
+                <stat.icon className="h-4 w-4" />
+                <h3 className="text-[13px] font-semibold tracking-tight uppercase text-muted-foreground">{stat.title}</h3>
               </div>
-              <h3 className="text-sm font-semibold tracking-tight text-muted-foreground">{stat.title}</h3>
             </div>
-            <div className="text-4xl font-heading font-black relative z-10 flex items-baseline gap-2">
+            <div className="text-4xl font-heading tracking-tight font-semibold flex items-baseline gap-2">
               {loading ? (
-                <div className="h-10 w-16 rounded-lg bg-zinc-900 animate-pulse" />
+                <div className="h-10 w-16 rounded-md bg-muted animate-pulse" />
               ) : (
                 <span>{stat.value}</span>
               )}
@@ -739,13 +710,13 @@ export default function Dashboard() {
       </motion.div>
 
       {/* Main Panel Grid */}
-      <motion.div variants={itemVariants} className="grid gap-6 lg:grid-cols-3">
+      <motion.div variants={itemVariants} className="flex flex-col gap-6">
         
-        {/* Jobs Feed Table (Left 2 columns) */}
-        <div className="lg:col-span-2 glass-panel rounded-2xl overflow-hidden border border-glass-border/30 bg-white/40 dark:bg-zinc-950/20 shadow-xl flex flex-col">
+        {/* Jobs Feed Table */}
+        <div className="apple-utility-card overflow-hidden flex flex-col">
           
           {/* Section Header */}
-          <div className="px-6 py-5 border-b border-border/40 bg-zinc-100/50 dark:bg-zinc-900/10 flex items-center justify-between gap-3 flex-wrap">
+          <div className="px-6 py-5 border-b border-border/40 bg-muted/20 flex items-center justify-between gap-3 flex-wrap">
             <h3 className="font-heading font-bold text-base flex items-center gap-2.5 text-foreground/90">
               <FileText className="h-4.5 w-4.5 text-primary" /> Tracking Feed
             </h3>
@@ -895,42 +866,28 @@ export default function Dashboard() {
               });
             })()}
           </div>
-          <div className="overflow-x-auto flex-1 mt-2">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-border/30 bg-muted/40 dark:bg-zinc-950/15">
-                  <th className="px-6 py-4 font-heading font-semibold text-xs text-muted-foreground uppercase tracking-wider">Job Opportunity</th>
-                  <th className="px-6 py-4 font-heading font-semibold text-xs text-muted-foreground uppercase tracking-wider">Company</th>
-                  <th className="px-6 py-4 font-heading font-semibold text-xs text-muted-foreground uppercase tracking-wider hidden md:table-cell">Metadata</th>
-                  <th className="px-6 py-4 font-heading font-semibold text-xs text-muted-foreground uppercase tracking-wider text-center">Relevance</th>
-                  <th className="px-6 py-4 font-heading font-semibold text-xs text-muted-foreground uppercase tracking-wider">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/20 dark:divide-zinc-900/35">
+          <div className="flex-1 mt-2 flex flex-col">
+            <div className="divide-y divide-border/20">
                 {loading ? (
                   Array.from({ length: 6 }).map((_, i) => (
-                    <tr key={i} className="h-18">
-                      {Array.from({ length: 5 }).map((_, j) => (
-                        <td key={j} className="px-6 py-4">
-                          <div className="h-4 rounded bg-zinc-200 dark:bg-zinc-900 animate-pulse" style={{ width: `${50 + ((i * 7 + j * 13) % 40)}%` }} />
-                        </td>
-                      ))}
-                    </tr>
+                    <div key={i} className="h-18 p-4 flex gap-4">
+                      <div className="h-4 rounded bg-muted animate-pulse w-1/4" />
+                      <div className="h-4 rounded bg-muted animate-pulse w-1/4" />
+                      <div className="h-4 rounded bg-muted animate-pulse w-1/4" />
+                    </div>
                   ))
                 ) : filteredAndSortedJobs.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-6 py-20 text-center">
-                      <div className="flex flex-col items-center gap-3 max-w-sm mx-auto">
-                        <div className="p-4 rounded-full bg-zinc-100 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800">
-                          <SlidersHorizontal className="h-6 w-6 text-zinc-500" />
-                        </div>
-                        <h4 className="font-semibold text-sm text-zinc-700 dark:text-zinc-300">No Matching Jobs Tracked</h4>
-                        <p className="text-xs text-muted-foreground">
-                          Try adjusting search terms or status toggles to reveal hidden jobs feed.
-                        </p>
+                  <div className="px-6 py-20 text-center">
+                    <div className="flex flex-col items-center gap-3 max-w-sm mx-auto">
+                      <div className="p-4 rounded-full bg-muted border border-border">
+                        <SlidersHorizontal className="h-6 w-6 text-muted-foreground" />
                       </div>
-                    </td>
-                  </tr>
+                      <h4 className="font-semibold text-sm text-foreground">No Matching Jobs Tracked</h4>
+                      <p className="text-xs text-muted-foreground">
+                        Try adjusting search terms or status toggles to reveal hidden jobs feed.
+                      </p>
+                    </div>
+                  </div>
                 ) : (
                   filteredAndSortedJobs.map((job, idx) => {
                     const isManualApply = job.status === "Manual Apply Needed";
@@ -951,12 +908,12 @@ export default function Dashboard() {
                       score >= 50 ? 'text-amber-500' : 'text-zinc-500';
 
                     return (
-                      <motion.tr
+                      <motion.div
                         key={job.id || idx}
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: Math.min(idx * 0.02, 0.4) }}
-                        className="hover:bg-zinc-100/50 dark:hover:bg-zinc-900/20 transition-all duration-200 group cursor-pointer"
+                        className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-muted/50 cursor-pointer transition-colors"
                         onClick={() => {
                           if (job.resumeChecklist) {
                             setSelectedJob(job);
@@ -964,122 +921,107 @@ export default function Dashboard() {
                           }
                         }}
                       >
-                        {/* Title Info */}
-                        <td className="px-6 py-4.5 max-w-[240px]">
-                          <div className="flex flex-col gap-1">
+                        {/* Title & Company Info */}
+                        <div className="flex-1 flex flex-col gap-1">
+                          <div className="flex items-center gap-2">
                             {job.url ? (
                               <a
                                 href={job.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                className="font-semibold text-xs text-foreground group-hover:text-primary transition-colors inline-flex items-center gap-1.5 leading-snug hover:underline underline-offset-2"
+                                className="font-bold text-[17px] text-foreground hover:text-primary transition-colors flex items-center gap-1.5"
                               >
-                                <span className="line-clamp-2">{job.title}</span>
-                                <ExternalLink className="h-3 w-3 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                {job.title}
+                                <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
                               </a>
                             ) : (
-                              <span className="font-semibold text-xs text-foreground line-clamp-2 leading-snug">{job.title}</span>
-                            )}
-                            {job.resumeChecklist && (
-                              <div className="inline-flex items-center gap-1 w-max px-1.5 py-0.5 rounded bg-primary/10 border border-primary/15 text-[9px] font-extrabold text-primary animate-pulse">
-                                <Sparkles className="w-2.5 h-2.5" />
-                                <span>Checklist Ready</span>
-                              </div>
+                              <span className="font-bold text-[17px] text-foreground">{job.title}</span>
                             )}
                           </div>
-                        </td>
-
-                        {/* Company */}
-                        <td className="px-6 py-4.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                          {job.company}
-                        </td>
-
-                        {/* Metadata (Location & Date) */}
-                        <td className="px-6 py-4.5 text-xs text-muted-foreground hidden md:table-cell">
-                          <div className="flex flex-col gap-0.5 font-medium">
-                            <span className="truncate max-w-[140px] text-[11px] text-zinc-600 dark:text-zinc-400">{job.location || 'Remote'}</span>
-                            <span 
-                              className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono"
-                              title={job.posted ? `Hunter posted: ${job.posted}` : 'No Hunter post date'}
-                            >
-                              Scouted: {timeAgo(job.capturedAt)}
-                            </span>
+                          <div className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
+                            <span>{job.company}</span>
+                            <span>•</span>
+                            <span className="font-normal">{job.location || 'Remote'}</span>
                           </div>
-                        </td>
+                          {job.resumeChecklist && (
+                            <div className="mt-2 inline-flex items-center gap-1 w-max px-2 py-0.5 rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                              <Sparkles className="w-3 h-3" />
+                              <span>Checklist Ready</span>
+                            </div>
+                          )}
+                        </div>
 
-                        {/* Relevance Ring */}
-                        <td className="px-6 py-4.5 text-center">
-                          <div className="flex items-center justify-center gap-2">
+                        {/* Relevance Ring & Status */}
+                        <div className="flex items-center gap-6 md:min-w-[280px] justify-between md:justify-end">
+                          <div className="flex items-center gap-3">
                             <div className="relative inline-flex items-center justify-center shrink-0">
-                              <svg className="w-8 h-8 transform -rotate-90">
+                              <svg className="w-10 h-10 transform -rotate-90">
                                 <circle
-                                  cx="16"
-                                  cy="16"
-                                  r={radius}
-                                  className="stroke-zinc-200 dark:stroke-zinc-800 fill-none"
-                                  strokeWidth={stroke}
+                                  cx="20"
+                                  cy="20"
+                                  r={16}
+                                  className="stroke-border fill-none"
+                                  strokeWidth={3}
                                 />
                                 <circle
-                                  cx="16"
-                                  cy="16"
-                                  r={radius}
+                                  cx="20"
+                                  cy="20"
+                                  r={16}
                                   className={`fill-none transition-all duration-700 ${
                                     score >= 80 ? 'stroke-emerald-500' :
-                                    score >= 50 ? 'stroke-amber-500' : 'stroke-zinc-700'
+                                    score >= 50 ? 'stroke-amber-500' : 'stroke-zinc-400'
                                   }`}
-                                  strokeWidth={stroke}
-                                  strokeDasharray={circumference}
-                                  strokeDashoffset={strokeDashoffset}
+                                  strokeWidth={3}
+                                  strokeDasharray={100}
+                                  strokeDashoffset={100 - score}
                                   strokeLinecap="round"
                                 />
                               </svg>
-                              <span className={`absolute text-[9px] font-bold ${scoreColorClass}`}>{score}%</span>
+                              <span className={`absolute text-[10px] font-bold ${scoreColorClass}`}>{score}%</span>
+                            </div>
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Match</span>
+                              <span className="text-[10px] text-muted-foreground">Scouted {timeAgo(job.capturedAt)}</span>
                             </div>
                           </div>
-                        </td>
 
-                        {/* Status Pills */}
-                        <td className="px-6 py-4.5">
-                          <div className="inline-flex items-center text-xs">
+                          {/* Status Pill */}
+                          <div className="shrink-0">
                             {isApplied ? (
-                              <span className="text-emerald-400 font-bold flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                              <span className="text-emerald-600 font-medium flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[13px]">
                                 ✓ Applied
                               </span>
                             ) : isPendingQA ? (
-                              <span className="text-blue-400 font-bold flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20">
-                                <span className="h-1.5 w-1.5 rounded-full bg-blue-400 animate-pulse" />
+                              <span className="text-primary font-medium flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/5 border border-primary/20 text-[13px]">
                                 Pending Q&A
                               </span>
                             ) : isManualApply ? (
-                              <span className="text-amber-400 font-bold flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20">
-                                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                              <span className="text-amber-600 font-medium flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-[13px]">
                                 Manual Apply
                               </span>
                             ) : isQATimeout ? (
-                              <span className="text-orange-400 font-bold flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-orange-500/10 border border-orange-500/20">
-                                <span className="h-1.5 w-1.5 rounded-full bg-orange-400" />
+                              <span className="text-red-600 font-medium flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 border border-red-200 text-[13px]">
                                 Q&A Timeout
                               </span>
                             ) : (
-                              <span className="text-muted-foreground font-semibold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800/80">
+                              <span className="text-muted-foreground font-medium px-3 py-1 rounded-full bg-muted border border-border text-[13px]">
                                 {job.status || 'Not Applied'}
                               </span>
                             )}
                           </div>
-                        </td>
-                      </motion.tr>
+                        </div>
+                      </motion.div>
                     );
                   })
                 )}
-              </tbody>
-            </table>
+            </div>
           </div>
         </div>
 
-        {/* Sweep History Logs (Right 1 column) */}
-        <div className="glass-panel rounded-2xl overflow-hidden border border-glass-border/30 bg-white/40 dark:bg-zinc-950/20 shadow-xl flex flex-col h-full">
+        {/* Sweep History Logs conditionally rendered or as a drawer */}
+        {showLogsPanel && (
+          <div className="apple-utility-card overflow-hidden flex flex-col h-full max-h-[700px]">
           
           <div className="px-6 py-5 border-b border-border/40 bg-zinc-100/50 dark:bg-zinc-900/10 flex items-center justify-between">
             <h3 className="font-heading font-bold text-base flex items-center gap-2.5 text-foreground/90">
@@ -1187,6 +1129,7 @@ export default function Dashboard() {
             )}
           </div>
         </div>
+        )}
       </motion.div>
 
       {/* Slide-over Side Panel for AI Resume Checklist */}

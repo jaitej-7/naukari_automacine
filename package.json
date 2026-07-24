@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "run": "node src/naukri-automation.js",
-    "start": "node src/hf-server.js"
+    "start": "node src/hf-server.js",
+    "test": "node scripts/test-suite.js"
   },
   "dependencies": {
     "@google/genai": "^2.6.0",

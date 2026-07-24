@@ -3,36 +3,48 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #fafafa;
-  --foreground: #09090b;
-  --card: rgba(255, 255, 255, 0.75);
-  --card-foreground: #09090b;
-  --primary: #6366f1; /* Indigo */
-  --primary-foreground: #ffffff;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  --border: rgba(99, 102, 241, 0.08);
-  --radius: 1rem;
-  --glass-bg: rgba(255, 255, 255, 0.55);
-  --glass-border: rgba(255, 255, 255, 0.6);
-  --glass-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.04), 0 1px 2px 0 rgba(0, 0, 0, 0.02);
-  --accent-glow: rgba(99, 102, 241, 0.15);
+  /* Apple Canvas & Surfaces */
+  --background: #f5f5f7; /* Canvas Parchment */
+  --foreground: #1d1d1f; /* Near-Black Ink */
+  --card: #ffffff; /* Pure White Canvas */
+  --card-foreground: #1d1d1f; /* Near-Black Ink */
+  
+  /* Apple Action Blue */
+  --primary: #0066cc; /* Action Blue */
+  --primary-focus: #0071e3; /* Focus Blue */
+  --primary-foreground: #ffffff; /* Pure White */
+  
+  /* Muted Text & Backgrounds */
+  --muted: #f0f0f0; /* Divider Soft / Background */
+  --muted-foreground: #7a7a7a; /* Ink Muted 48 */
+  
+  /* Hairline Borders */
+  --border: #e0e0e0; /* Hairline */
+  
+  /* Apple Radii */
+  --radius-none: 0px;
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 18px; /* Standard utility card radius */
+  --radius-full: 9999px; /* Pill */
 }
 
+/* Optional Dark Mode (using Apple's Near-Black Tiles) */
 .dark {
-  --background: #030307;
-  --foreground: #fafafa;
-  --card: rgba(13, 13, 20, 0.5);
-  --card-foreground: #fafafa;
-  --primary: #818cf8; /* Light Indigo */
-  --primary-foreground: #09090b;
-  --muted: rgba(255, 255, 255, 0.04);
-  --muted-foreground: #a1a1aa;
-  --border: rgba(255, 255, 255, 0.06);
-  --glass-bg: rgba(9, 9, 14, 0.65);
-  --glass-border: rgba(255, 255, 255, 0.05);
-  --glass-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.7), inset 0 1px 1px rgba(255, 255, 255, 0.05);
-  --accent-glow: rgba(129, 140, 248, 0.25);
+  --background: #000000; /* Pure Black void */
+  --foreground: #ffffff; /* Body on Dark */
+  --card: #272729; /* Near-Black Tile 1 */
+  --card-foreground: #ffffff;
+  
+  --primary: #2997ff; /* Sky Link Blue for dark tiles */
+  --primary-focus: #0071e3;
+  --primary-foreground: #ffffff;
+  
+  --muted: #2a2a2c; /* Near-Black Tile 2 */
+  --muted-foreground: #cccccc; /* Body Muted */
+  
+  --border: #333333; /* Darker hairline */
 }
 
 @theme inline {
@@ -45,9 +57,10 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius-lg);
+  --radius-md: var(--radius-md);
+  --radius-sm: var(--radius-sm);
+  --radius-pill: var(--radius-full);
 }
 
 * {
@@ -55,93 +68,80 @@
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-body), var(--font-sans), Arial, Helvetica, sans-serif;
-  background-image: 
-    radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.06), transparent 30%),
-    radial-gradient(circle at 90% 70%, rgba(236, 72, 153, 0.06), transparent 30%);
-  background-attachment: fixed;
-  background-repeat: no-repeat;
-  background-size: cover;
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  font-size: 17px; /* Apple specific 17px body */
+  line-height: 1.47;
+  letter-spacing: -0.01em; /* Mimic SF Pro tight tracking for Inter */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-.dark body {
-  background-image: 
-    radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.12), transparent 35%),
-    radial-gradient(circle at 90% 75%, rgba(236, 72, 153, 0.12), transparent 35%),
-    radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.03), transparent 45%);
+/* Apple Display Headlines */
+h1, h2, h3, .display-tight {
+  letter-spacing: -0.02em; /* Tighter negative letter-spacing for Display */
+  font-weight: 600;
 }
 
-/* Glassmorphism Styles */
-.glass-panel {
-  background: var(--glass-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+/* Apple Specific Components */
+.apple-utility-card {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  /* ZERO decorative shadows */
 }
 
-.glass-panel-hover:hover {
-  border-color: rgba(99, 102, 241, 0.35);
-  box-shadow: 0 12px 48px 0 rgba(99, 102, 241, 0.08), var(--glass-shadow);
-  transform: translateY(-2px);
+.apple-pill-primary {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: var(--radius-full);
+  padding: 11px 22px;
+  font-size: 17px;
+  font-weight: 400;
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 
-.dark .glass-panel-hover:hover {
-  border-color: rgba(129, 140, 248, 0.4);
-  box-shadow: 0 16px 48px 0 rgba(129, 140, 248, 0.15), var(--glass-shadow);
+.apple-pill-primary:active {
+  transform: scale(0.95);
 }
 
-/* Custom Scrollbars */
+.apple-pill-secondary {
+  background-color: transparent;
+  color: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-full);
+  padding: 11px 22px;
+  font-size: 17px;
+  font-weight: 400;
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.apple-pill-secondary:active {
+  transform: scale(0.95);
+}
+
+/* Custom Scrollbars Minimalist */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
-  background: rgba(156, 163, 175, 0.25);
+  background: var(--border);
   border-radius: 9999px;
 }
-
-.dark ::-webkit-scrollbar-thumb {
-  background: rgba(156, 163, 175, 0.15);
-}
-
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(156, 163, 175, 0.45);
+  background: var(--muted-foreground);
 }
 
-/* Animations */
-@keyframes pulse-ring {
-  0% {
-    transform: scale(0.95);
-    opacity: 0.8;
-  }
-  50% {
-    transform: scale(1.15);
-    opacity: 0.4;
-  }
-  100% {
-    transform: scale(0.95);
-    opacity: 0.8;
-  }
-}
-
-.animate-pulse-ring {
-  animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
+/* Terminal Cursor (keep for logs) */
 @keyframes terminal-blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
 }
-
 .terminal-cursor {
   display: inline-block;
   width: 6px;
@@ -150,20 +150,4 @@ body {
   animation: terminal-blink 1s infinite;
   vertical-align: middle;
   margin-left: 2px;
-}
-
-/* Text Shimmer Effect */
-.shimmer-text {
-  background: linear-gradient(to right, #818cf8 20%, #ec4899 40%, #818cf8 60%, #ec4899 80%, #818cf8 100%);
-  background-size: 200% auto;
-  color: transparent;
-  background-clip: text;
-  -webkit-background-clip: text;
-  animation: shine 4s linear infinite;
-}
-
-@keyframes shine {
-  to {
-    background-position: 200% center;
-  }
 }

@@ -273,7 +273,7 @@ async function checkScheduler() {
         data: {
           status: 'queued',
           type: 'SWEEP',
-          headless: false // Let user watch the execution as requested
+          headless: true // Stealth mode
         }
       });
     }
@@ -301,7 +301,7 @@ async function checkProfileRefreshScheduler() {
       orderBy: { triggeredAt: 'desc' }
     });
 
-    const intervalMs = (config.profileRefreshIntervalMin || 10) * 60 * 1000;
+    const intervalMs = (config.profileRefreshIntervalMin || 30) * 60 * 1000;
     const now = Date.now();
 
     let shouldQueue = false;
@@ -320,12 +320,39 @@ async function checkProfileRefreshScheduler() {
         data: {
           status: 'queued',
           type: 'REFRESH',
-          headless: false // Let user watch the execution as requested
+          headless: true // Stealth mode
         }
       });
     }
   } catch (err) {
     console.error('[Scheduler] Error during profile refresh schedule check:', err.message);
+  }
+}
+
+// Clean up runs stuck in 'in-progress' or 'queued' for > 15 minutes (stale recovery)
+async function cleanStaleRuns() {
+  try {
+    const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+    const staleRuns = await prisma.botRun.findMany({
+      where: {
+        status: { in: ['in-progress', 'queued'] },
+        triggeredAt: { lt: fifteenMinsAgo }
+      }
+    });
+
+    for (const run of staleRuns) {
+      console.log(`[Daemon Auto-Recovery] Cleaning up stale run ${run.id} (${run.type})`);
+      await prisma.botRun.update({
+        where: { id: run.id },
+        data: {
+          status: 'failed',
+          finishedAt: new Date(),
+          logs: JSON.stringify([`[Daemon Auto-Recovery] Marked as failed due to timeout (>15 mins stale).`])
+        }
+      });
+    }
+  } catch (err) {
+    console.error('[Daemon Auto-Recovery] Error cleaning stale runs:', err.message);
   }
 }
 
@@ -339,6 +366,9 @@ async function pollLoop() {
     if (pollIteration % 6 === 1) {
       await syncDiscordBot();
     }
+
+    // Auto-recover stale runs
+    await cleanStaleRuns();
 
     // Check for manual queues
     if (!activeRunId) {

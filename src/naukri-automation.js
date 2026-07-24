@@ -9,7 +9,7 @@ import { downloadResumeFromSupabase } from './utils/storage.js';
 import { decrypt } from './utils/crypto.js';
 import { optimizeResumeForJob } from './resume-optimizer.js';
 import { answerScreeningQuestion } from './services/gemini.js';
-import { sendDiscordQuestion } from './services/discord.js';
+import { sendDiscordQuestion, sendDiscordJobLink } from './services/discord.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -140,7 +140,13 @@ function folderSafe(value) {
 }
 
 function makeJobKey(job) {
-  return job.url || `${job.title}|${job.company}|${job.location}`.toLowerCase();
+  if (job.url) {
+    try {
+      const u = new URL(job.url);
+      return `${u.origin}${u.pathname}`.toLowerCase();
+    } catch (e) {}
+  }
+  return `${job.title}|${job.company}|${job.location}`.toLowerCase().replace(/[^a-z0-9|]/g, '');
 }
 
 function jobSerial(number) {
@@ -433,6 +439,20 @@ async function notifyDiscordSummary(jobs, appliedCount, manualCount, timeoutCoun
 
   const color = strongMatches.length > 0 ? 0x22c55e : 0x6366f1;
 
+  let analyticsFields = [];
+  try {
+    if (prisma.profileAnalytics) {
+      const latestAnalytics = await prisma.profileAnalytics.findFirst({ orderBy: { recordedAt: 'desc' } });
+      if (latestAnalytics && (latestAnalytics.searchAppearances > 0 || latestAnalytics.profileViews > 0)) {
+        analyticsFields = [{
+          name: '📈 Naukri Profile Reach & Visibility',
+          value: `🔍 Search Appearances: **${latestAnalytics.searchAppearances}**  •  👁️ Profile Views: **${latestAnalytics.profileViews}**`,
+          inline: false
+        }];
+      }
+    }
+  } catch (err) {}
+
   const payload = {
     embeds: [{
       title: '🤖 Hunter Bot Run Complete',
@@ -446,6 +466,7 @@ async function notifyDiscordSummary(jobs, appliedCount, manualCount, timeoutCoun
         { name: '📊 Total Tracked', value: String(trackerTotal), inline: true },
         { name: '⚠️ Warnings', value: String(warnings.length), inline: true },
         { name: '\u200b', value: '\u200b', inline: true },
+        ...analyticsFields,
         { name: '📋 Bot Flow & Actions', value: actionSummary, inline: false },
         ...(matchFields.length > 0 ? [{ name: '🏆 Top Strong Matches', value: '\u200b', inline: false }, ...matchFields] : [])
       ],
@@ -455,6 +476,49 @@ async function notifyDiscordSummary(jobs, appliedCount, manualCount, timeoutCoun
   };
 
   await notifyWebhook(payload);
+}
+
+async function notifyDiscordAllJobLinks(jobs, config) {
+  const botToken = process.env.DISCORD_BOT_TOKEN || config?.discord?.botToken;
+  const channelId = process.env.DISCORD_QA_CHANNEL_ID || config?.discord?.qaChannelId;
+  const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
+  
+  if (!jobs || jobs.length === 0) return;
+
+  // Use Bot token to send interactive buttons if configured
+  if (botToken && channelId) {
+    console.log(`[Discord] Sending ${jobs.length} interactive job links to channel...`);
+    let sentCount = 0;
+    for (const job of jobs) {
+      if (!job.url || !job.id) continue;
+      const ok = await sendDiscordJobLink(botToken, channelId, job);
+      if (ok) sentCount++;
+      await sleep(1000); // 1-second delay to avoid Discord rate limits
+    }
+    console.log(`[Discord] Sent ${sentCount} interactive job links.`);
+    return;
+  }
+
+  // Fallback to text block via Webhook if Bot Token is not configured
+  if (!webhookUrl) return;
+
+  let content = "🔗 **All Jobs Found This Run:**\n";
+  let hasLinks = false;
+  
+  for (const job of jobs) {
+    if (!job.url) continue;
+    hasLinks = true;
+    const line = `- **${job.title}** at ${job.company}: <${job.url}>\n`;
+    if (content.length + line.length > 1900) {
+      await notifyWebhook(content);
+      content = "";
+    }
+    content += line;
+  }
+  
+  if (content.length > 0 && hasLinks) {
+    await notifyWebhook(content);
+  }
 }
 
 async function writeReports(jobs, log) {
@@ -621,6 +685,9 @@ async function main() {
       await uploadResume(page, localResumePath, log);
     }
 
+    console.log('Executing light profile refresh to boost search ranking...');
+    await lightProfileRefresh(page, config, log);
+
     // Auto-cleanup: delete jobs older than 3 weeks (21 days) to keep the database light
     const cutoff = new Date(Date.now() - 21 * 24 * 60 * 60 * 1000).toISOString();
     const deleted = await prisma.job.deleteMany({
@@ -646,7 +713,7 @@ async function main() {
       console.log('Starting Auto-Apply process for all new jobs...');
       const minScore = config.jobs?.minRelevanceScore ?? 1;
       const eligibleJobs = trackerRows.filter(row =>
-        row.status === 'Not Applied' && row.relevanceScore >= minScore
+        row.status === 'Not Applied' && row.relevanceScore >= minScore && row.capturedAt >= log.startedAt
       );
       console.log(`Found ${eligibleJobs.length} eligible jobs to apply (score >= ${minScore})...`);
       for (const row of eligibleJobs) {
@@ -672,10 +739,12 @@ async function main() {
           timeoutCount++;
         } else if (result === 'expired') {
           row.status = 'Expired';
+        } else if (result === 'internship') {
+          row.status = 'Skipped (Internship)';
         }
 
         const success = result === true;
-        if (success || result === 'already_applied' || (result && result.status === 'external') || result === 'timeout' || result === 'expired') {
+        if (success || result === 'already_applied' || (result && result.status === 'external') || result === 'timeout' || result === 'expired' || result === 'internship') {
           try {
             await prisma.job.update({
               where: { id: row.id },
@@ -701,8 +770,15 @@ async function main() {
     log.trackerCount = trackerRows.length;
     await writeReports(jobs, log);
 
-    // Send rich Discord embed summary
-    await notifyDiscordSummary(jobs, appliedCount, manualCount, timeoutCount, strongMatches, log.actions, log.warnings, trackerRows.length);
+    const newJobsThisRun = trackerRows.filter(r => r.capturedAt >= log.startedAt);
+
+    // Send rich Discord embed summary (using new jobs count) so you always get an update
+    await notifyDiscordSummary(newJobsThisRun, appliedCount, manualCount, timeoutCount, strongMatches, log.actions, log.warnings, trackerRows.length);
+
+    // Only send individual job links if there are actual new ones
+    if (newJobsThisRun.length > 0) {
+      await notifyDiscordAllJobLinks(newJobsThisRun, config);
+    }
 
     console.log(`Done. Relevant jobs found: ${jobs.length}`);
     console.log(`Report: ${path.join(reportsDir, 'jobs-latest.csv')}`);
