@@ -163,3 +163,87 @@ export async function sendDiscordJobLink(botToken, channelId, job) {
     return false;
   }
 }
+
+/**
+ * Sends the "Jobs of the Day" digest banner and interactive links to Discord.
+ * @param {string} botToken Discord Bot Token
+ * @param {string} channelId Discord Channel ID
+ * @param {string} webhookUrl Discord Webhook URL
+ * @param {Array} jobs List of job objects from database
+ * @returns {Promise<number>} Count of links sent
+ */
+export async function sendJobsOfTheDay(botToken, channelId, webhookUrl, jobs) {
+  if (!jobs || jobs.length === 0) {
+    console.log('[Discord Service] No jobs to send for Jobs of the Day.');
+    return 0;
+  }
+
+  const dateStr = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+
+  const headerText = `🌅 **Jobs of the Day — ${dateStr}**\nHere are today's top ${jobs.length} curated job opportunities matching your role:`;
+
+  // Send header via Discord Bot API or Webhook
+  if (botToken && channelId) {
+    try {
+      const url = `https://discord.com/api/v10/channels/${channelId}/messages`;
+      await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bot ${botToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          embeds: [{
+            title: `🌅 Jobs of the Day — ${dateStr}`,
+            description: `Found **${jobs.length}** fresh relevant openings today. Click below to apply or mark status!`,
+            color: 0xf59e0b, // Amber / Warm sun color
+            timestamp: new Date().toISOString()
+          }]
+        })
+      });
+    } catch (err) {
+      console.error('[Discord Service] Failed to send Jobs of the Day header via bot:', err.message);
+    }
+  } else if (webhookUrl) {
+    await sendWebhookNotification(webhookUrl, {
+      title: `🌅 Jobs of the Day — ${dateStr}`,
+      description: `Found **${jobs.length}** fresh relevant openings today.`,
+      color: 0xf59e0b,
+      timestamp: new Date().toISOString()
+    });
+  }
+
+  let sentCount = 0;
+
+  if (botToken && channelId) {
+    for (const job of jobs) {
+      if (!job.url || !job.id) continue;
+      const ok = await sendDiscordJobLink(botToken, channelId, job);
+      if (ok) sentCount++;
+      await new Promise((r) => setTimeout(r, 1000)); // Rate limit pause
+    }
+  } else if (webhookUrl) {
+    let content = `**${headerText}**\n\n`;
+    for (const job of jobs) {
+      if (!job.url) continue;
+      const line = `- **${job.title}** at ${job.company} (${job.location || 'Remote'}): <${job.url}>\n`;
+      if (content.length + line.length > 1900) {
+        await sendWebhookNotification(webhookUrl, { description: content, color: 0xf59e0b });
+        content = '';
+      }
+      content += line;
+      sentCount++;
+    }
+    if (content.trim()) {
+      await sendWebhookNotification(webhookUrl, { description: content, color: 0xf59e0b });
+    }
+  }
+
+  return sentCount;
+}
+

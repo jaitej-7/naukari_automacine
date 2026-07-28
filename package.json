@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "run": "node src/naukri-automation.js",
+    "jobs-of-the-day": "node src/jobs-of-the-day.js",
     "start": "node src/hf-server.js",
     "test": "node scripts/test-suite.js"
   },

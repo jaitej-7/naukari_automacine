@@ -175,7 +175,11 @@ async function executeRun(runId, headless, type = 'SWEEP') {
     const logger = new RunLogger(runId);
     logger.log(`Bot run initiated on local runner. Type: ${type}`);
 
-    const args = [type === 'REFRESH' ? 'src/refresh-profile.js' : 'src/naukri-automation.js'];
+    let scriptName = 'src/naukri-automation.js';
+    if (type === 'REFRESH') scriptName = 'src/refresh-profile.js';
+    else if (type === 'JOBS_OF_THE_DAY') scriptName = 'src/jobs-of-the-day.js';
+
+    const args = [scriptName];
     
     // Always force headless mode if running on Hugging Face Spaces (no display server)
     if (process.env.SPACE_ID) {
@@ -329,6 +333,58 @@ async function checkProfileRefreshScheduler() {
   }
 }
 
+// Background scheduler check for Jobs of the Day (randomized time once per day)
+async function checkJobsOfTheDayScheduler() {
+  if (activeRunId) return;
+
+  try {
+    const config = await prisma.configuration.findUnique({ where: { id: 1 } });
+    if (!config || !config.botEnabled) return;
+
+    // Calculate today's date in IST (UTC+5:30)
+    const nowUtc = new Date();
+    const istDate = new Date(nowUtc.getTime() + (5.5 * 60 * 60 * 1000));
+    const todayStr = istDate.toISOString().split('T')[0]; // YYYY-MM-DD
+    const currentIstHour = istDate.getUTCHours();
+    const currentIstMin = istDate.getUTCMinutes();
+
+    // Check if Jobs of the Day has already run or is queued today
+    const startOfToday = new Date(`${todayStr}T00:00:00.000Z`);
+    const existingRun = await prisma.botRun.findFirst({
+      where: {
+        type: 'JOBS_OF_THE_DAY',
+        triggeredAt: { gte: startOfToday }
+      }
+    });
+
+    if (existingRun) return;
+
+    // Compute a deterministic pseudo-random time between 9:00 AM (9h) and 7:00 PM (19h) IST for today
+    let hash = 0;
+    for (let i = 0; i < todayStr.length; i++) {
+      hash = (hash * 31 + todayStr.charCodeAt(i)) % 100000;
+    }
+    const targetHour = 9 + (hash % 11); // 9 AM to 7 PM IST
+    const targetMin = (hash * 7) % 60;
+
+    const currentMinOfDay = currentIstHour * 60 + currentIstMin;
+    const targetMinOfDay = targetHour * 60 + targetMin;
+
+    if (currentMinOfDay >= targetMinOfDay) {
+      console.log(`[Scheduler] Randomized daily target time (${targetHour}:${String(targetMin).padStart(2, '0')} IST) reached for ${todayStr}. Queueing Jobs of the Day...`);
+      await prisma.botRun.create({
+        data: {
+          status: 'queued',
+          type: 'JOBS_OF_THE_DAY',
+          headless: true
+        }
+      });
+    }
+  } catch (err) {
+    console.error('[Scheduler] Error during Jobs of the Day schedule check:', err.message);
+  }
+}
+
 // Clean up runs stuck in 'in-progress' or 'queued' for > 15 minutes (stale recovery)
 async function cleanStaleRuns() {
   try {
@@ -385,6 +441,7 @@ async function pollLoop() {
     // Check background schedulers
     await checkScheduler();
     await checkProfileRefreshScheduler();
+    await checkJobsOfTheDayScheduler();
   } catch (err) {
     console.error('[Daemon] Loop execution error:', err.message);
   }
